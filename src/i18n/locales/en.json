@@ -1,0 +1,27 @@
+{
+  "welcome": "How can I help you with Nepal's laws today?",
+  "disclaimer": "This is not legal advice. Consult a qualified lawyer for your specific situation.",
+  "inputPlaceholder": "Ask a legal question...",
+  "toggleLang": "नेपाली",
+  "categories": {
+    "labour": "Labour Rights",
+    "property": "Property & Land",
+    "criminal": "Criminal Law",
+    "consumer": "Consumer Rights",
+    "women": "Women & Children Rights",
+    "constitution": "Constitutional Rights",
+    "government": "Government Procedures",
+    "family": "Family Law",
+    "business": "Business Law",
+    "tax": "Tax Law"
+  },
+  "confidence": "Confidence",
+  "sources": "Sources",
+  "clearChat": "Clear Chat",
+  "high": "High",
+  "medium": "Medium",
+  "low": "Low",
+  "uploading": "Uploading document...",
+  "uploadSuccess": "Document uploaded and indexed successfully!",
+  "uploadError": "Failed to upload document. Please try again."
+}

@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+  
+  --color-brand-navy: #003893;
+  --color-brand-red: #DC143C;
+  --color-brand-gold: #FFD700;
+  
+  --color-bg-dark: #001f54;
+  --color-bg-surface: #002a70;
+}
+
+@layer base {
+  body {
+    @apply bg-bg-dark text-white font-sans antialiased;
+  }
+}
+
+@layer components {
+  .glass {
+    @apply bg-white/10 backdrop-blur-md border border-white/20;
+  }
+  
+  .btn-gold {
+    @apply bg-brand-gold text-brand-navy font-bold px-6 py-2 rounded-lg hover:bg-yellow-400 transition-colors shadow-lg;
+  }
+  
+  .input-field {
+    @apply bg-white/5 border border-white/10 rounded-lg px-4 py-2 focus:outline-none focus:border-brand-gold transition-colors;
+  }
+}
