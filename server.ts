@@ -3,6 +3,8 @@ import express from "express";
 import { createServer as createViteServer } from "vite";
 import path from "path";
 import cors from "cors";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
 import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
 import { MemoryVectorStore } from "@langchain/classic/vectorstores/memory";
 import { Document } from "@langchain/core/documents";
@@ -18,7 +20,11 @@ import multer from "multer";
 const PORT = 3000;
 const IS_PROD = process.env.NODE_ENV === "production";
 
-const upload = multer({ storage: multer.memoryStorage() });
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_FILE_SIZE },
+});
 
 // Seed Legal Data (from user request)
 const SEED_DATA = [
@@ -42,8 +48,43 @@ const SEED_DATA = [
 
 async function setupApp() {
   const app = express();
-  app.use(cors());
-  app.use(express.json());
+
+  // Security headers
+  app.use(helmet({
+    contentSecurityPolicy: IS_PROD ? undefined : false,
+    crossOriginEmbedderPolicy: false,
+  }));
+
+  // CORS: restrict to known origins
+  const allowedOrigins = [
+    "http://localhost:3000",
+    "http://localhost:8000",
+    process.env.APP_URL,
+  ].filter(Boolean) as string[];
+
+  app.use(cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error("Not allowed by CORS"));
+      }
+    },
+    methods: ["GET", "POST"],
+    credentials: true,
+  }));
+
+  // Rate limiting
+  const apiLimiter = rateLimit({
+    windowMs: 60 * 1000, // 1 minute
+    max: 30, // 30 requests per minute per IP
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many requests, please try again later." },
+  });
+  app.use("/api/", apiLimiter);
+
+  app.use(express.json({ limit: "1mb" }));
 
   // Initialize Vector Store
   if (!process.env.GEMINI_API_KEY) {
@@ -128,7 +169,17 @@ async function setupApp() {
 
   app.post("/api/query", async (req, res) => {
     const { question, language, category } = req.body;
-    
+
+    // Input validation
+    if (!question || typeof question !== "string" || question.trim().length === 0) {
+      return res.status(400).json({ error: "A valid question is required." });
+    }
+    if (question.length > 2000) {
+      return res.status(400).json({ error: "Question exceeds maximum length of 2000 characters." });
+    }
+    const validLanguages = ["en", "ne"];
+    const lang = validLanguages.includes(language) ? language : "en";
+
     try {
       // 1. Retrieve relevant chunks
       const results = await vectorStore.similaritySearch(question, 5);
@@ -152,7 +203,7 @@ CONTEXT:
 ${context}
 
 USER QUESTION: ${question}
-ANSWER IN ${language === 'ne' ? 'Nepali' : 'English'}:`;
+ANSWER IN ${lang === 'ne' ? 'Nepali' : 'English'}:`;
 
       // 3. Call LLM
       const answer = await callLLM(systemPrompt);
@@ -161,17 +212,31 @@ ANSWER IN ${language === 'ne' ? 'Nepali' : 'English'}:`;
         answer,
         sources: results.map(r => ({ text: r.pageContent, source: r.metadata.source })),
         confidence: results.length > 0 ? "high" : "low",
-        language
+        language: lang
       });
     } catch (error: any) {
       console.error("Query Error:", error);
-      res.status(500).json({ error: error.message });
+      res.status(500).json({ error: "An internal error occurred while processing your query." });
     }
   });
 
   app.post("/api/ingest", upload.single("file"), async (req, res) => {
+    // Require API key for document ingestion
+    const ingestKey = process.env.INGEST_API_KEY;
+    if (ingestKey) {
+      const provided = req.headers["x-api-key"] || req.headers["authorization"]?.replace("Bearer ", "");
+      if (provided !== ingestKey) {
+        return res.status(401).json({ error: "Unauthorized. Valid API key required for document ingestion." });
+      }
+    }
+
     if (!req.file) {
       return res.status(400).json({ error: "No file uploaded" });
+    }
+
+    // Validate file type
+    if (!req.file.originalname.toLowerCase().endsWith(".pdf") || req.file.mimetype !== "application/pdf") {
+      return res.status(400).json({ error: "Only PDF files are supported." });
     }
 
     try {
@@ -194,7 +259,7 @@ ANSWER IN ${language === 'ne' ? 'Nepali' : 'English'}:`;
       res.json({ status: "success", chunks_indexed: docs.length });
     } catch (error: any) {
       console.error("Ingest Error:", error);
-      res.status(500).json({ error: error.message });
+      res.status(500).json({ error: "An internal error occurred during document processing." });
     }
   });
 
