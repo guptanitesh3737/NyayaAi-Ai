@@ -1,33 +1,8 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { 
-  Briefcase, 
-  Home, 
-  ShieldAlert, 
-  ShoppingCart, 
-  Users, 
-  Scale, 
-  MapPin, 
-  MessageSquare,
-  ChevronRight,
-  Heart,
-  Building2,
-  Receipt
-} from 'lucide-react';
+import { Scale, MessageSquare, ChevronRight } from 'lucide-react';
 import { cn } from '../lib/utils';
-
-const CATEGORIES = [
-  { id: 'labour', icon: Briefcase, key: 'labour' },
-  { id: 'property', icon: Home, key: 'property' },
-  { id: 'criminal', icon: ShieldAlert, key: 'criminal' },
-  { id: 'consumer', icon: ShoppingCart, key: 'consumer' },
-  { id: 'women', icon: Users, key: 'women' },
-  { id: 'constitution', icon: Scale, key: 'constitution' },
-  { id: 'government', icon: MapPin, key: 'government' },
-  { id: 'family', icon: Heart, key: 'family' },
-  { id: 'business', icon: Building2, key: 'business' },
-  { id: 'tax', icon: Receipt, key: 'tax' },
-];
+import { CATEGORIES } from '../constants/categories';
 
 interface SidebarProps {
   activeCategory: string;

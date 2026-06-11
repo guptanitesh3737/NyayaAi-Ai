@@ -1,16 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, Trash2, Scale, Paperclip, Loader2 } from 'lucide-react';
+import Avatar from './Avatar';
 import { useTranslation } from 'react-i18next';
-import axios from 'axios';
 import MessageBubble from './MessageBubble';
 import { motion, AnimatePresence } from 'motion/react';
-
-interface Message {
-  role: 'user' | 'ai';
-  content: string;
-  sources?: { text: string; source: string }[];
-  confidence?: string;
-}
+import type { Message } from '../types/message';
+import { queryLegal, ingestDocument } from '../lib/api';
 
 interface ChatWindowProps {
   category: string;
@@ -41,17 +36,11 @@ export default function ChatWindow({ category }: ChatWindowProps) {
     }
 
     setIsUploading(true);
-    const formData = new FormData();
-    formData.append('file', file);
-
     try {
-      const response = await axios.post('/api/ingest', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
-      
+      const result = await ingestDocument(file);
       setMessages(prev => [...prev, { 
         role: 'ai', 
-        content: t('uploadSuccess') + ` (${response.data.chunks_indexed} chunks indexed)` 
+        content: t('uploadSuccess') + ` (${result.chunks_indexed} chunks indexed)` 
       }]);
     } catch (error) {
       console.error("Upload Error:", error);
@@ -75,19 +64,11 @@ export default function ChatWindow({ category }: ChatWindowProps) {
     setIsLoading(true);
 
     try {
-      const response = await axios.post('/api/query', {
+      const aiMessage = await queryLegal({
         question: currentInput,
         language: i18n.language,
-        category: category
+        category: category,
       });
-
-      const aiMessage: Message = {
-        role: 'ai',
-        content: response.data.answer,
-        sources: response.data.sources,
-        confidence: response.data.confidence
-      };
-
       setMessages(prev => [...prev, aiMessage]);
     } catch (error) {
       console.error("Chat Error:", error);
@@ -146,9 +127,7 @@ export default function ChatWindow({ category }: ChatWindowProps) {
         
         {isLoading && (
           <div className="flex items-center gap-3 p-4">
-            <div className="w-8 h-8 bg-brand-gold rounded-full flex items-center justify-center animate-pulse">
-              <Scale className="w-5 h-5 text-brand-navy" />
-            </div>
+            <Avatar role="ai" className="animate-pulse" />
             <div className="bg-white/5 px-4 py-3 rounded-2xl flex items-center gap-3">
               <Loader2 className="w-4 h-4 animate-spin text-brand-gold" />
               <span className="text-xs font-bold uppercase tracking-widest text-white/40">Analyzing Legislation...</span>
