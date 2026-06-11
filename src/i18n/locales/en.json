@@ -23,5 +23,6 @@
   "low": "Low",
   "uploading": "Uploading document...",
   "uploadSuccess": "Document uploaded and indexed successfully!",
-  "uploadError": "Failed to upload document. Please try again."
+  "uploadError": "Failed to upload document",
+  "chatError": "Sorry, an error occurred while processing your request"
 }
