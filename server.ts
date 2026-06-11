@@ -47,11 +47,14 @@ async function setupApp() {
 
   // Initialize Vector Store
   if (!process.env.GEMINI_API_KEY) {
-    console.warn("GEMINI_API_KEY is not set. Vector store might fail.");
+    throw new Error(
+      "GEMINI_API_KEY is not set. The server cannot start without a valid Gemini API key. " +
+      "Please set it in your .env file."
+    );
   }
 
   const embeddings = new GoogleGenerativeAIEmbeddings({
-    apiKey: process.env.GEMINI_API_KEY || "dummy-key",
+    apiKey: process.env.GEMINI_API_KEY,
     model: "embedding-001",
   });
 
@@ -163,9 +166,10 @@ ANSWER IN ${language === 'ne' ? 'Nepali' : 'English'}:`;
         confidence: results.length > 0 ? "high" : "low",
         language
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "An unexpected error occurred while processing the query.";
       console.error("Query Error:", error);
-      res.status(500).json({ error: error.message });
+      res.status(500).json({ error: message });
     }
   });
 
@@ -192,9 +196,10 @@ ANSWER IN ${language === 'ne' ? 'Nepali' : 'English'}:`;
       await vectorStore.addDocuments(docs);
       
       res.json({ status: "success", chunks_indexed: docs.length });
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "An unexpected error occurred while ingesting the document.";
       console.error("Ingest Error:", error);
-      res.status(500).json({ error: error.message });
+      res.status(500).json({ error: message });
     }
   });
 
@@ -215,7 +220,13 @@ ANSWER IN ${language === 'ne' ? 'Nepali' : 'English'}:`;
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://localhost:${PORT}`);
+  }).on("error", (err: Error) => {
+    console.error(`Failed to start server on port ${PORT}:`, err.message);
+    process.exit(1);
   });
 }
 
-setupApp();
+setupApp().catch((err: unknown) => {
+  console.error("Fatal: Server setup failed:", err instanceof Error ? err.message : err);
+  process.exit(1);
+});

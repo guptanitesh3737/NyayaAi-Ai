@@ -1,3 +1,4 @@
+import logging
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from pydantic import BaseModel
 from typing import Optional, List
@@ -6,9 +7,15 @@ from dotenv import load_dotenv
 from rag_pipeline import RAGPipeline
 
 load_dotenv()
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Nyaya AI Backend")
-rag = RAGPipeline()
+
+try:
+    rag = RAGPipeline()
+except Exception as e:
+    logger.critical("Failed to initialise RAGPipeline: %s", e)
+    raise
 
 class QueryRequest(BaseModel):
     question: str
@@ -25,12 +32,16 @@ class QueryResponse(BaseModel):
 async def startup_event():
     # Initialize with some seed data if index doesn't exist
     if not os.path.exists("faiss_index"):
-        print("Initializing FAISS index with seed data...")
+        logger.info("Initializing FAISS index with seed data...")
         seed_data = [
             {"text": "Section 34 of Labour Act 2017: Minimum wage entitlement.", "source": "Labour Act 2017"},
             {"text": "Article 18 of Constitution: Equality before law.", "source": "Constitution of Nepal 2015"},
         ]
-        rag.seed_data(seed_data)
+        try:
+            rag.seed_data(seed_data)
+        except Exception as e:
+            logger.error("Failed to seed initial data: %s", e)
+            raise RuntimeError(f"Startup seeding failed: {e}") from e
 
 @app.get("/api/health")
 def health():
@@ -67,17 +78,22 @@ async def ingest(file: UploadFile = File(...)):
     
     content = await file.read()
     temp_path = f"temp_{file.filename}"
-    with open(temp_path, "wb") as f:
-        f.write(content)
-    
+    try:
+        with open(temp_path, "wb") as f:
+            f.write(content)
+    except OSError as e:
+        raise HTTPException(status_code=500, detail=f"Failed to save uploaded file: {e}")
+
     try:
         count = rag.ingest_pdf(temp_path)
-        os.remove(temp_path)
         return {"status": "success", "chunks_indexed": count}
     except Exception as e:
-        if os.path.exists(temp_path):
-            os.remove(temp_path)
         raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        try:
+            os.remove(temp_path)
+        except OSError as cleanup_err:
+            logger.warning("Failed to clean up temp file '%s': %s", temp_path, cleanup_err)
 
 if __name__ == "__main__":
     import uvicorn

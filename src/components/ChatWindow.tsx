@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, Trash2, Scale, Paperclip, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import axios from 'axios';
+import axios, { AxiosError } from 'axios';
 import MessageBubble from './MessageBubble';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -55,9 +55,12 @@ export default function ChatWindow({ category }: ChatWindowProps) {
       }]);
     } catch (error) {
       console.error("Upload Error:", error);
+      const detail = error instanceof AxiosError
+        ? error.response?.data?.error ?? error.message
+        : String(error);
       setMessages(prev => [...prev, { 
         role: 'ai', 
-        content: t('uploadError') 
+        content: `${t('uploadError')}: ${detail}` 
       }]);
     } finally {
       setIsUploading(false);
@@ -91,9 +94,12 @@ export default function ChatWindow({ category }: ChatWindowProps) {
       setMessages(prev => [...prev, aiMessage]);
     } catch (error) {
       console.error("Chat Error:", error);
+      const detail = error instanceof AxiosError
+        ? error.response?.data?.error ?? error.message
+        : String(error);
       setMessages(prev => [...prev, { 
         role: 'ai', 
-        content: "Sorry, I encountered an error processing your request. Please check your internet connection or try again later." 
+        content: `${t('chatError')}: ${detail}` 
       }]);
     } finally {
       setIsLoading(false);
