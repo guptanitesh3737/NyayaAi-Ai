@@ -1,18 +1,64 @@
-from fastapi import FastAPI, UploadFile, File, HTTPException
-from pydantic import BaseModel
+from fastapi import FastAPI, UploadFile, File, HTTPException, Request, Depends
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 from typing import Optional, List
 import os
+import uuid
+import time
+import logging
+from collections import defaultdict
 from dotenv import load_dotenv
 from rag_pipeline import RAGPipeline
 
 load_dotenv()
 
-app = FastAPI(title="Nyaya AI Backend")
+logger = logging.getLogger("nyaya-ai")
+
+app = FastAPI(
+    title="Nyaya AI Backend",
+    docs_url=None if os.getenv("ENVIRONMENT") == "production" else "/docs",
+    redoc_url=None if os.getenv("ENVIRONMENT") == "production" else "/redoc",
+)
+
+# CORS: restrict origins
+allowed_origins = [
+    "http://localhost:3000",
+    "http://localhost:8000",
+]
+if os.getenv("APP_URL"):
+    allowed_origins.append(os.getenv("APP_URL"))
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+
+# Simple in-memory rate limiter
+_rate_limit_store: dict[str, list[float]] = defaultdict(list)
+RATE_LIMIT_MAX = 30
+RATE_LIMIT_WINDOW = 60  # seconds
+
+async def rate_limit(request: Request):
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    _rate_limit_store[client_ip] = [
+        t for t in _rate_limit_store[client_ip] if now - t < RATE_LIMIT_WINDOW
+    ]
+    if len(_rate_limit_store[client_ip]) >= RATE_LIMIT_MAX:
+        raise HTTPException(status_code=429, detail="Too many requests. Please try again later.")
+    _rate_limit_store[client_ip].append(now)
+
 rag = RAGPipeline()
 
+MAX_UPLOAD_SIZE = 10 * 1024 * 1024  # 10 MB
+
+
 class QueryRequest(BaseModel):
-    question: str
-    language: str = "en"
+    question: str = Field(..., min_length=1, max_length=2000)
+    language: str = Field(default="en", pattern="^(en|ne)$")
     category: Optional[str] = None
 
 class QueryResponse(BaseModel):
@@ -47,7 +93,7 @@ def get_categories():
         ]
     }
 
-@app.post("/api/query", response_model=QueryResponse)
+@app.post("/api/query", response_model=QueryResponse, dependencies=[Depends(rate_limit)])
 async def query(request: QueryRequest):
     try:
         result = rag.query(request.question, request.language)
@@ -58,15 +104,33 @@ async def query(request: QueryRequest):
             "language": request.language
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception("Query processing error")
+        raise HTTPException(status_code=500, detail="An internal error occurred while processing your query.")
 
-@app.post("/api/ingest")
+async def verify_ingest_key(request: Request):
+    ingest_key = os.getenv("INGEST_API_KEY")
+    if ingest_key:
+        provided = request.headers.get("x-api-key") or (
+            request.headers.get("authorization", "").replace("Bearer ", "")
+        )
+        if provided != ingest_key:
+            raise HTTPException(status_code=401, detail="Unauthorized. Valid API key required for document ingestion.")
+
+
+@app.post("/api/ingest", dependencies=[Depends(rate_limit), Depends(verify_ingest_key)])
 async def ingest(file: UploadFile = File(...)):
-    if not file.filename.endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Only PDF files are supported")
-    
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+    if file.content_type and file.content_type != "application/pdf":
+        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+
     content = await file.read()
-    temp_path = f"temp_{file.filename}"
+    if len(content) > MAX_UPLOAD_SIZE:
+        raise HTTPException(status_code=413, detail="File exceeds maximum allowed size of 10 MB.")
+
+    # Sanitize filename to prevent path traversal
+    safe_name = f"temp_{uuid.uuid4().hex}.pdf"
+    temp_path = os.path.join("/tmp", safe_name)
     with open(temp_path, "wb") as f:
         f.write(content)
     
@@ -77,7 +141,8 @@ async def ingest(file: UploadFile = File(...)):
     except Exception as e:
         if os.path.exists(temp_path):
             os.remove(temp_path)
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception("Ingest processing error")
+        raise HTTPException(status_code=500, detail="An internal error occurred during document processing.")
 
 if __name__ == "__main__":
     import uvicorn
