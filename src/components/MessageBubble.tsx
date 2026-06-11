@@ -1,18 +1,13 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
-import { Scale, User, ShieldCheck, AlertCircle } from 'lucide-react';
+import { ShieldCheck, AlertCircle } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useTranslation } from 'react-i18next';
 import SourceCard from './SourceCard';
+import Avatar from './Avatar';
+import type { Message } from '../types/message';
 
-interface MessageProps {
-  role: 'user' | 'ai';
-  content: string;
-  sources?: { text: string; source: string }[];
-  confidence?: string;
-}
-
-export default function MessageBubble({ role, content, sources, confidence }: MessageProps) {
+export default function MessageBubble({ role, content, sources, confidence }: Message) {
   const { t } = useTranslation();
   
   return (
@@ -24,12 +19,7 @@ export default function MessageBubble({ role, content, sources, confidence }: Me
         "flex gap-3 max-w-[85%]",
         role === 'user' ? "flex-row-reverse" : "flex-row"
       )}>
-        <div className={cn(
-          "w-8 h-8 rounded-full flex items-center justify-center shrink-0",
-          role === 'user' ? "bg-brand-navy border border-white/20" : "bg-brand-gold"
-        )}>
-          {role === 'user' ? <User className="w-5 h-5" /> : <Scale className="w-5 h-5 text-brand-navy" />}
-        </div>
+        <Avatar role={role} />
         
         <div className={cn(
           "rounded-2xl px-4 py-3 shadow-md",
